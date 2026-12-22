@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pdfq"
+version = "0.1.0"
+description = "Token-efficient PDF CLI for LLM workflows: info -> toc -> search -> read"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = ["pypdfium2"]
+
+[project.scripts]
+pdfq = "pdfq:main"
+
+[dependency-groups]
+dev = ["pytest", "pyright", "ruff"]
+
+[tool.hatch.build.targets.wheel]
+only-include = ["pdfq.py"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "PIE", "RUF"]
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+include = ["pdfq.py", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
