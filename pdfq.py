@@ -343,8 +343,6 @@ def cmd_read(target: Path, pages_spec: str | None, *, as_json: bool) -> None:
         if pages_spec is not None:
             indices = parse_page_range(pages_spec, total)
         else:
-            if total == 0:
-                raise PdfqError(f"{path}: document has 0 pages")
             indices = list(range(min(3, total)))
         pages: list[PageText] = [
             {"page": i + 1, "text": read_page_text(doc, i).rstrip()} for i in indices
