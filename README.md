@@ -1,20 +1,25 @@
 # pdfq
-
 Token-efficient PDF CLI for LLM and shell workflows.
 
-Strategy: **`info` → `toc` → `search` → `read`**. Never dump full documents into context.
+## Why
+`grep` and `ripgrep` can't read compressed PDF streams, while dumping whole documents or rendering every page as an image blows up your context window. Without a small local tool, agents keep writing throwaway one-off PDF scripts every session. `pdfq` gives them one cheap loop—`info` → `toc` → `search` → `read`—so you only pull the pages that matter.
+
+## How
+
+* Single-module Python 3.12+ CLI (`pdfq.py`) built on [`pypdfium2`](https://github.com/pypdfium2-team/pypdfium2) (BSD-3-Clause / Apache-2.0)—no system packages, index daemon, or ML weights.
+* Walks directories deterministically, extracts outlines with 1-indexed levels and page numbers, searches across wrapped lines with match-centered snippets, and reads exact page ranges.
+* Fails loudly on bad ranges, reversed ranges, out-of-range pages, `--depth < 1`, blank queries, directories passed to `read`, and unreadable files.
+* Extracts embedded text only. Switch to native visual page reading or OCR for scans, charts, diagrams, redlines, and complex tables.
 
 ## Install
-
-Requires Python 3.12+ and a single runtime dependency (`pypdfium2`).
 
 ```sh
 uv tool install .
 ```
 
-Or install from a checkout / path with `pipx install .`, or run directly inside this repo with `uv run pdfq`.
+Also works with `pipx install .`, or run directly inside this checkout via `uv run pdfq`.
 
-## Workflow
+## Usage
 
 ```sh
 pdfq info ./docs/              # page counts, file sizes, metadata, TOC count
@@ -23,24 +28,16 @@ pdfq search ./docs/ "term"     # case-insensitive search across line wraps
 pdfq read large-doc.pdf -p 42-45
 ```
 
-Add `--json` to any subcommand for structured UTF-8 output (`stdout` stays pure JSON on success; errors go to `stderr` with exit code `1`).
+Add `--json` to any subcommand for compact UTF-8 JSON on `stdout` (errors go to `stderr` with exit code `1`).
 
 ### Commands
 
-- `pdfq info <path> [--json]` — page count, size, title/author, and bookmark count for a file or directory (recursive, sorted).
-- `pdfq toc <path> [-d DEPTH] [--json]` — outline/bookmarks with 1-indexed levels and page numbers.
-- `pdfq search <path> <query> [-c CONTEXT] [-m MAX] [--json]` — whitespace-normalized keyword search with match-centered snippets; exits `0` when no hits match.
-- `pdfq read <file> [-p RANGE] [--json]` — extract text for 1-indexed page specs (`5`, `5-10`, `1,3,5-7`); defaults to pages 1–3. Rejects directories, reversed ranges, and out-of-range pages.
+* `info <path> [--json]` - page count, size, title/author, and bookmark count for a file or directory (recursive, sorted).
+* `toc <path> [-d DEPTH] [--json]` - outline/bookmarks with 1-indexed levels and page numbers (`null` when unlinked).
+* `search <path> <query> [-c CONTEXT] [-m MAX] [--json]` - whitespace-normalized keyword search with match-centered snippets; exits `0` on zero hits.
+* `read <file> [-p RANGE] [--json]` - extract text for 1-indexed page specs (`5`, `5-10`, `1,3,5-7`); defaults to pages 1–3.
 
-## When to Use Visual / OCR Reading Instead
-
-`pdfq` extracts embedded text only. Prefer native image/visual PDF reading or OCR for:
-
-- Scanned PDFs with no text layer
-- Charts, diagrams, schematics, and figure callouts
-- Complex multi-column tables where visual alignment carries meaning
-
-## Development
+## Test
 
 ```sh
 uv run pytest
@@ -50,5 +47,4 @@ uv run pyright
 ```
 
 ## License
-
-MIT. Uses [`pypdfium2`](https://github.com/pypdfium2-team/pypdfium2) (BSD-3-Clause / Apache-2.0).
+MIT
