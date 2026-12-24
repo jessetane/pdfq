@@ -6,7 +6,7 @@ Token-efficient PDF CLI for LLM and shell workflows.
 
 ## How
 
-* Single-module Python 3.12+ CLI (`pdfq.py`) built on [`pypdfium2`](https://github.com/pypdfium2-team/pypdfium2) (BSD-3-Clause / Apache-2.0)—no system packages, index daemon, or ML weights.
+* Single-module Python 3.12+ CLI (`pdfq.py`) built on [`pypdfium2`](https://github.com/pypdfium2-team/pypdfium2) (BSD-3-Clause / Apache-2.0)—no system packages, indexing, ML weights, etc.
 * Walks directories deterministically, extracts outlines with 1-indexed levels and page numbers, searches across wrapped lines with match-centered snippets, and reads exact page ranges.
 * Fails loudly on bad ranges, reversed ranges, out-of-range pages, `--depth < 1`, blank queries, directories passed to `read`, and unreadable files.
 * Extracts embedded text only. Switch to native visual page reading or OCR for scans, charts, diagrams, redlines, and complex tables.
@@ -18,6 +18,10 @@ uv tool install .
 ```
 
 Also works with `pipx install .`, or run directly inside this checkout via `uv run pdfq`.
+
+Optionally add to your agent's instructions file:
+
+> Use `pdfq` (`info` → `toc` → `search` → `read -p`) to triage, locate pages, and read born-digital PDF prose—never dump whole large PDFs into context. Switch to native visual page reading for scans, charts, diagrams, redlines, and complex tables.
 
 ## Usage
 

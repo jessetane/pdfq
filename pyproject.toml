@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "pdfq"
 version = "0.1.0"
 description = "Token-efficient PDF CLI for LLM workflows: info -> toc -> search -> read"
-readme = "README.md"
+readme = "readme.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
