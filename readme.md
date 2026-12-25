@@ -2,7 +2,7 @@
 Token-efficient PDF CLI for LLM and shell workflows.
 
 ## Why
-`grep` and `ripgrep` can't read compressed PDF streams, dumping whole documents burns context, and native harness PDF readers refuse oversized files (e.g. a 200+ MB service manual). Without a small local tool, agents keep writing throwaway PDF scripts every session. `pdfq` gives them one cheap loop—`info` → `toc` → `search` → `read` / `render`—so you only pull the pages that matter, as text for prose or PNGs for diagrams and maps.
+`grep` can't read compressed PDF streams, dumping whole documents burns context, and native harness PDF readers refuse oversized files (e.g. a 200+ MB service manual). Without a small local tool, agents keep writing throwaway PDF scripts every session. `pdfq` gives them one cheap loop—`info` → `toc` → `search` → `read` / `render`—so you only pull the pages that matter, as text for prose or PNGs for diagrams and maps.
 
 ## How
 
@@ -14,12 +14,12 @@ Token-efficient PDF CLI for LLM and shell workflows.
 ## Install
 
 ```sh
-uv tool install .
+uv tool install git+https://github.com/jessetane/pdfq
 ```
 
-Also works with `pipx install .`, or run directly inside this checkout via `uv run pdfq`.
+Also works with `pipx install git+https://github.com/jessetane/pdfq`, or run directly from a checkout via `uv run pdfq`.
 
-Optionally add to your agent's instructions file:
+Optionally add to your agent's system prompt or rules:
 
 > Use `pdfq` (`info` → `toc` → `search` → `read -p`) to triage, locate pages, and read born-digital PDF prose—never dump whole large PDFs into context. Switch to native visual page reading (or `pdfq render -p` for PDFs too large to open directly) for scans, charts, diagrams, redlines, and complex tables.
 
