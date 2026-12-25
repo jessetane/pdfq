@@ -369,6 +369,35 @@ def test_search_pages_filter(
     assert [hit["page"] for hit in result["hits"]] == [2, 3]
 
 
+def test_search_regex_and_validation(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    doc = make_pdf(
+        tmp_path / "rx.pdf",
+        pages=[["tight en the bolt", "torque 25X00"], ["story limit", "height cap"]],
+    )
+    code, out, err = run_cli(capsys, "search", str(doc), r"tight ?en|height cap", "-r", "--json")
+    assert code == 0 and err == ""
+    result = json.loads(out)
+    assert result["total_hits"] == 2
+    assert [hit["page"] for hit in result["hits"]] == [1, 2]
+
+    code, out, err = run_cli(capsys, "search", str(doc), "25.00", "--json")
+    assert code == 0 and err == ""
+    assert json.loads(out)["total_hits"] == 0
+
+    for bad_pattern, snippet in (
+        ("[unclosed", "invalid regex"),
+        (".*", "matches empty string"),
+        ("a*", "matches empty string"),
+        ("foo|", "matches empty string"),
+        ("", "cannot be empty"),
+    ):
+        code, out, err = run_cli(capsys, "search", str(doc), bad_pattern, "-r")
+        assert code == 1 and out == "" and snippet in err
+
+
 def test_read_default_range_and_json(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],

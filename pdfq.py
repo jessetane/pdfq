@@ -256,10 +256,27 @@ def validate_positive(value: int, flag: str) -> None:
         raise PdfqError(f"{flag} must be >= 1 (got {value})")
 
 
-def search_snippets(text: str, query: str, context: int) -> list[str]:
-    """Find case-insensitive query hits across line wraps and center snippets."""
+def compile_query(query: str, *, regex: bool) -> re.Pattern[str]:
+    """Compile a case-insensitive literal or regex search pattern."""
+    if regex:
+        if not query:
+            raise PdfqError("search query cannot be empty")
+        try:
+            pattern = re.compile(query, re.IGNORECASE)
+        except re.error as exc:
+            raise PdfqError(f"invalid regex {query!r}: {exc}") from exc
+        if pattern.search("") is not None:
+            raise PdfqError(f"regex {query!r} matches empty string")
+        return pattern
+    normalized = " ".join(query.split())
+    if not normalized:
+        raise PdfqError("search query cannot be empty")
+    return re.compile(re.escape(normalized), re.IGNORECASE)
+
+
+def search_snippets(text: str, pattern: re.Pattern[str], context: int) -> list[str]:
+    """Find pattern hits across line wraps and center snippets."""
     flat = " ".join(text.split())
-    pattern = re.compile(re.escape(query), re.IGNORECASE)
     snippets: list[str] = []
     for match in pattern.finditer(flat):
         start, end = match.start(), match.end()
@@ -356,12 +373,11 @@ def cmd_search(
     max_hits: int,
     pages_spec: str | None,
     *,
+    regex: bool,
     as_json: bool,
 ) -> None:
-    """Search PDFs for a query string across wrapped lines."""
-    normalized_query = " ".join(query.split())
-    if not normalized_query:
-        raise PdfqError("search query cannot be empty")
+    """Search PDFs for a literal query or regex across wrapped lines."""
+    pattern = compile_query(query, regex=regex)
     validate_positive(context, "--context")
     validate_positive(max_hits, "--max")
     pdfs = [single_pdf(target, "search --pages")] if pages_spec is not None else find_pdfs(target)
@@ -374,7 +390,7 @@ def cmd_search(
             )
             for i in indices:
                 text = read_page_text(doc, i)
-                for snippet in search_snippets(text, normalized_query, context):
+                for snippet in search_snippets(text, pattern, context):
                     total_hits += 1
                     if len(hits) < max_hits:
                         hits.append({"path": str(path), "page": i + 1, "snippet": snippet})
@@ -514,6 +530,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="max results to show (default: 30)",
     )
     p_search.add_argument("-p", "--pages", help="page range: 5, 5-10, or 1,3,5-7 (1-indexed)")
+    p_search.add_argument("-r", "--regex", action="store_true", help="interpret query as a regex")
     p_read = sub.add_parser("read", parents=[json_parent], help="extract text from specific pages")
     p_read.add_argument("path", help="PDF file")
     p_read.add_argument("-p", "--pages", help="page range: 5, 5-10, or 1,3,5-7 (1-indexed)")
@@ -555,6 +572,7 @@ def main(argv: list[str] | None = None) -> int:
                     args.context,
                     args.max,
                     args.pages,
+                    regex=args.regex,
                     as_json=args.json,
                 )
             case "read":
