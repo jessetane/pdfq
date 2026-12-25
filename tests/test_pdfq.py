@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -423,3 +424,50 @@ def test_zero_page_pdf_fails_loud_on_read(
     zero = make_pdf(tmp_path / "zero.pdf", pages=[])
     code, out, err = run_cli(capsys, "read", str(zero))
     assert code == 1 and out == "" and "unreadable PDF" in err
+
+
+def test_render_writes_valid_pngs_and_json(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    doc = make_pdf(tmp_path / "manual.pdf", pages=[["page one"], ["page two"]])
+    out_dir = tmp_path / "pages"
+    code, out, err = run_cli(
+        capsys, "render", str(doc), "-p", "2", "-o", str(out_dir), "--dpi", "72", "--json"
+    )
+    assert code == 0 and err == ""
+    data = json.loads(out)
+    assert data["path"] == str(doc)
+    assert data["total_pages"] == 2
+    assert data["dpi"] == 72
+    assert len(data["pages"]) == 1
+    page = data["pages"][0]
+    png_path = Path(page["output"])
+    assert png_path == out_dir / "manual-p2.png"
+    png = png_path.read_bytes()
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    width, height = struct.unpack(">II", png[16:24])
+    assert (width, height) == (page["width"], page["height"]) == (612, 792)
+
+    code, out, err = run_cli(capsys, "render", str(doc), "-p", "1", "-o", str(out_dir))
+    assert code == 0 and err == ""
+    assert out.strip() == str(out_dir / "manual-p1.png")
+
+
+def test_render_validation(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    only_dir = tmp_path / "single"
+    only_dir.mkdir()
+    doc = make_pdf(only_dir / "only.pdf", pages=[["hello"]])
+    bad_out = tmp_path / "never-created"
+
+    for args, snippet in (
+        (("render", str(only_dir), "-p", "1"), "requires a single PDF file"),
+        (("render", str(doc), "-p", "1", "--dpi", "0"), "--dpi must be >= 1"),
+        (("render", str(doc), "-p", "5", "-o", str(bad_out)), "out of range"),
+    ):
+        code, out, err = run_cli(capsys, *args)
+        assert code == 1 and out == "" and snippet in err
+    assert not bad_out.exists()

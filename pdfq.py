@@ -1,6 +1,6 @@
 """Token-efficient PDF CLI for LLM workflows.
 
-Strategy: info -> toc -> search -> read. Never dump full documents.
+Strategy: info -> toc -> search -> read / render. Never dump full documents.
 """
 
 from __future__ import annotations
@@ -8,9 +8,11 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import struct
 import sys
 import textwrap
-from collections.abc import Generator, Iterator
+import zlib
+from collections.abc import Buffer, Generator, Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Protocol, TypedDict, cast
@@ -38,9 +40,19 @@ class _PdfTextPage(Protocol):
     def get_text_bounded(self) -> str: ...
 
 
+class _PdfBitmap(Protocol):
+    width: int
+    height: int
+    stride: int
+    buffer: Buffer
+
+    def close(self) -> None: ...
+
+
 class _PdfPage(Protocol):
     def close(self) -> None: ...
     def get_textpage(self) -> _PdfTextPage: ...
+    def render(self, *, scale: float, rev_byteorder: bool) -> _PdfBitmap: ...
 
 
 class _PdfDoc(Protocol):
@@ -96,6 +108,20 @@ class ReadResult(TypedDict):
     pages: list[PageText]
 
 
+class RenderedPage(TypedDict):
+    page: int
+    output: str
+    width: int
+    height: int
+
+
+class RenderResult(TypedDict):
+    path: str
+    total_pages: int
+    dpi: int
+    pages: list[RenderedPage]
+
+
 @contextmanager
 def open_pdf(path: Path) -> Generator[_PdfDoc]:
     """Open a PDF with pypdfium2 and close it on exit."""
@@ -128,6 +154,41 @@ def read_page_text(doc: _PdfDoc, index: int) -> str:
     with closing(doc.get_page(index)) as page, closing(page.get_textpage()) as textpage:
         raw = textpage.get_text_bounded()
     return raw.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _png_chunk(tag: bytes, data: bytes) -> bytes:
+    crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
+
+
+def encode_png(rgb: bytes, width: int, height: int, stride: int) -> bytes:
+    """Encode an 8-bit RGB buffer into PNG bytes."""
+    row_bytes = width * 3
+    raw = b"".join(b"\x00" + rgb[y * stride : y * stride + row_bytes] for y in range(height))
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _png_chunk(b"IHDR", ihdr)
+        + _png_chunk(b"IDAT", zlib.compress(raw, level=6))
+        + _png_chunk(b"IEND", b"")
+    )
+
+
+def render_page_png(doc: _PdfDoc, index: int, dpi: int) -> tuple[bytes, int, int]:
+    """Rasterize a page to PNG bytes at the requested DPI."""
+    with (
+        closing(doc.get_page(index)) as page,
+        closing(page.render(scale=dpi / 72, rev_byteorder=True)) as bitmap,
+    ):
+        png = encode_png(bytes(bitmap.buffer), bitmap.width, bitmap.height, bitmap.stride)
+        return png, bitmap.width, bitmap.height
+
+
+def single_pdf(target: Path, command: str) -> Path:
+    """Validate that target refers to a single PDF file, not a directory."""
+    if target.is_dir():
+        raise PdfqError(f"{target}: '{command}' requires a single PDF file, not a directory")
+    return find_pdfs(target)[0]
 
 
 def find_pdfs(target: Path) -> list[Path]:
@@ -335,9 +396,7 @@ def cmd_search(
 
 def cmd_read(target: Path, pages_spec: str | None, *, as_json: bool) -> None:
     """Read text from specific pages of a single PDF file."""
-    if target.is_dir():
-        raise PdfqError(f"{target}: 'read' requires a single PDF file, not a directory")
-    path = find_pdfs(target)[0]
+    path = single_pdf(target, "read")
     with open_pdf(path) as doc:
         total = len(doc)
         if pages_spec is not None:
@@ -363,6 +422,47 @@ def cmd_read(target: Path, pages_spec: str | None, *, as_json: bool) -> None:
             print()
 
 
+def cmd_render(
+    target: Path,
+    pages_spec: str,
+    out_dir: Path,
+    dpi: int,
+    *,
+    as_json: bool,
+) -> None:
+    """Render selected pages of a single PDF file to PNG images."""
+    validate_positive(dpi, "--dpi")
+    path = single_pdf(target, "render")
+    rendered: list[RenderedPage] = []
+    with open_pdf(path) as doc:
+        total = len(doc)
+        indices = parse_page_range(pages_spec, total)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for i in indices:
+            png, width, height = render_page_png(doc, i, dpi)
+            out_path = out_dir / f"{path.stem}-p{i + 1}.png"
+            out_path.write_bytes(png)
+            rendered.append(
+                {
+                    "page": i + 1,
+                    "output": str(out_path),
+                    "width": width,
+                    "height": height,
+                }
+            )
+    if as_json:
+        result: RenderResult = {
+            "path": str(path),
+            "total_pages": total,
+            "dpi": dpi,
+            "pages": rendered,
+        }
+        emit_json(result)
+        return
+    for page in rendered:
+        print(page["output"])
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the CLI argument parser."""
     json_parent = argparse.ArgumentParser(add_help=False)
@@ -372,13 +472,14 @@ def build_parser() -> argparse.ArgumentParser:
         description=textwrap.dedent("""\
             Token-efficient PDF reader for LLM workflows.
 
-            Strategy: info -> toc -> search -> read. Never dump full documents.
+            Strategy: info -> toc -> search -> read / render. Never dump full documents.
 
             Typical workflow:
-              1. pdfq info ./docs/          discover PDFs and sizes
-              2. pdfq toc large-doc.pdf     get structure / find sections
-              3. pdfq search ./docs/ "term" find pages mentioning a topic
-              4. pdfq read doc.pdf -p 42-45 read only the relevant pages"""),
+              1. pdfq info ./docs/             discover PDFs and sizes
+              2. pdfq toc large-doc.pdf        get structure / find sections
+              3. pdfq search ./docs/ "term"    find pages mentioning a topic
+              4. pdfq read doc.pdf -p 42-45    read only the relevant pages
+              5. pdfq render doc.pdf -p 42     export diagram pages as PNG"""),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     sub = parser.add_subparsers(dest="command")
@@ -411,6 +512,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_read = sub.add_parser("read", parents=[json_parent], help="extract text from specific pages")
     p_read.add_argument("path", help="PDF file")
     p_read.add_argument("-p", "--pages", help="page range: 5, 5-10, or 1,3,5-7 (1-indexed)")
+    p_render = sub.add_parser(
+        "render",
+        parents=[json_parent],
+        help="render specific pages to PNG images",
+    )
+    p_render.add_argument("path", help="PDF file")
+    p_render.add_argument(
+        "-p",
+        "--pages",
+        required=True,
+        help="page range: 5, 5-10, or 1,3,5-7 (1-indexed)",
+    )
+    p_render.add_argument("-o", "--out", default=".", help="output directory (default: .)")
+    p_render.add_argument("--dpi", type=int, default=150, help="render DPI (default: 150)")
     return parser
 
 
@@ -432,6 +547,10 @@ def main(argv: list[str] | None = None) -> int:
                 cmd_search(target, args.query, args.context, args.max, as_json=args.json)
             case "read":
                 cmd_read(target, args.pages, as_json=args.json)
+            case "render":
+                cmd_render(
+                    target, args.pages, Path(args.out).expanduser(), args.dpi, as_json=args.json
+                )
             case other:
                 raise PdfqError(f"unknown command: {other}")
     except (PdfqError, OSError) as exc:
