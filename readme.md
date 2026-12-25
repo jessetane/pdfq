@@ -21,7 +21,7 @@ Also works with `pipx install .`, or run directly inside this checkout via `uv r
 
 Optionally add to your agent's instructions file:
 
-> Use `pdfq` (`info` → `toc` → `search` → `read -p`) to triage, locate pages, and read born-digital PDF prose—never dump whole large PDFs into context. Switch to native visual page reading for scans, charts, diagrams, redlines, and complex tables.
+> Use `pdfq` (`info` → `toc` → `search` → `read -p`) to triage, locate pages, and read born-digital PDF prose—never dump whole large PDFs into context. Switch to native visual page reading (or `pdfq render -p` for PDFs too large to open directly) for scans, charts, diagrams, redlines, and complex tables.
 
 ## Usage
 
