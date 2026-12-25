@@ -348,9 +348,25 @@ def test_search_truncation_and_validation(
         ("search", str(doc), "   "),
         ("search", str(doc), "term", "--max", "0"),
         ("search", str(doc), "term", "--context", "0"),
+        ("search", str(tmp_path), "term", "-p", "1"),
     ):
         code, out, err = run_cli(capsys, *args)
         assert code == 1 and out == "" and err.startswith("error: ")
+
+
+def test_search_pages_filter(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    doc = make_pdf(
+        tmp_path / "scoped.pdf",
+        pages=[["target one"], ["target two"], ["target three"], ["target four"]],
+    )
+    code, out, err = run_cli(capsys, "search", str(doc), "target", "-p", "2-3", "--json")
+    assert code == 0 and err == ""
+    result = json.loads(out)
+    assert result["total_hits"] == 2
+    assert [hit["page"] for hit in result["hits"]] == [2, 3]
 
 
 def test_read_default_range_and_json(

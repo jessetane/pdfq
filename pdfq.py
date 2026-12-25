@@ -354,6 +354,7 @@ def cmd_search(
     query: str,
     context: int,
     max_hits: int,
+    pages_spec: str | None,
     *,
     as_json: bool,
 ) -> None:
@@ -363,12 +364,15 @@ def cmd_search(
         raise PdfqError("search query cannot be empty")
     validate_positive(context, "--context")
     validate_positive(max_hits, "--max")
-    pdfs = find_pdfs(target)
+    pdfs = [single_pdf(target, "search --pages")] if pages_spec is not None else find_pdfs(target)
     hits: list[SearchHit] = []
     total_hits = 0
     for path in pdfs:
         with open_pdf(path) as doc:
-            for i in range(len(doc)):
+            indices = (
+                range(len(doc)) if pages_spec is None else parse_page_range(pages_spec, len(doc))
+            )
+            for i in indices:
                 text = read_page_text(doc, i)
                 for snippet in search_snippets(text, normalized_query, context):
                     total_hits += 1
@@ -509,6 +513,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=30,
         help="max results to show (default: 30)",
     )
+    p_search.add_argument("-p", "--pages", help="page range: 5, 5-10, or 1,3,5-7 (1-indexed)")
     p_read = sub.add_parser("read", parents=[json_parent], help="extract text from specific pages")
     p_read.add_argument("path", help="PDF file")
     p_read.add_argument("-p", "--pages", help="page range: 5, 5-10, or 1,3,5-7 (1-indexed)")
@@ -544,7 +549,14 @@ def main(argv: list[str] | None = None) -> int:
             case "toc":
                 cmd_toc(target, args.depth, as_json=args.json)
             case "search":
-                cmd_search(target, args.query, args.context, args.max, as_json=args.json)
+                cmd_search(
+                    target,
+                    args.query,
+                    args.context,
+                    args.max,
+                    args.pages,
+                    as_json=args.json,
+                )
             case "read":
                 cmd_read(target, args.pages, as_json=args.json)
             case "render":

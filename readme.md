@@ -39,7 +39,7 @@ Add `--json` to any subcommand for compact UTF-8 JSON on `stdout` (errors go to 
 
 * `info <path> [--json]` - page count, size, title/author, and bookmark count for a file or directory (recursive, sorted).
 * `toc <path> [-d DEPTH] [--json]` - outline/bookmarks with 1-indexed levels and page numbers (`null` when unlinked).
-* `search <path> <query> [-c CONTEXT] [-m MAX] [--json]` - whitespace-normalized keyword search with match-centered snippets; exits `0` on zero hits.
+* `search <path> <query> [-p RANGE] [-c CONTEXT] [-m MAX] [--json]` - whitespace-normalized keyword search with match-centered snippets; exits `0` on zero hits (`-p` requires a single file).
 * `read <file> [-p RANGE] [--json]` - extract text for 1-indexed page specs (`5`, `5-10`, `1,3,5-7`); defaults to pages 1–3.
 * `render <file> -p RANGE [-o DIR] [--dpi DPI] [--json]` - render selected pages to `<stem>-p<N>.png` (default: `.`, 150 DPI).
 
