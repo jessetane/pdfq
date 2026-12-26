@@ -1,7 +1,4 @@
-"""Token-efficient PDF CLI for LLM workflows.
-
-Strategy: info -> toc -> search -> read / render. Never dump full documents.
-"""
+"""Minimal PDF CLI. Inspect, search, read, and render only the pages you need."""
 
 from __future__ import annotations
 
@@ -490,9 +487,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pdfq",
         description=textwrap.dedent("""\
-            Token-efficient PDF reader for LLM workflows.
+            Minimal PDF CLI. Inspect, search, read, and render only the pages you need.
 
-            Strategy: info -> toc -> search -> read / render. Never dump full documents.
+            Avoid dumping full documents—inspect, search, or pull only the pages needed.
 
             Typical workflow:
               1. pdfq info ./docs/             discover PDFs and sizes
