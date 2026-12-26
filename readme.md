@@ -21,7 +21,7 @@ Also works with `pipx install git+https://github.com/jessetane/pdfq`, or run dir
 
 Optionally add to your agent's system prompt or rules:
 
-> Use `pdfq` (`info` → `toc` → `search` → `read -p`) to triage, locate pages, and read born-digital PDF prose—never dump whole large PDFs into context. Switch to native visual page reading (or `pdfq render -p` for PDFs too large to open directly) for scans, charts, diagrams, redlines, and complex tables.
+> Use `pdfq` for embedded PDF text. Start with `read` on a single file (pages 1–3 by default), or `info` for directories and large/unfamiliar files, narrowing with `toc`/`search` before `read -p` (or `render -p` to inspect scans, diagrams, charts, and complex tables visually).
 
 ## Usage
 
